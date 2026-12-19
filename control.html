@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeurixOne Scorebug control</title>
+<style>
+  :root { color-scheme: dark; --bg: #111; --panel: #181b20; --line: #2a2f37; --text: #e8ebf0; --muted: #8a93a1; --blue: #0088fc; --red: #e5484d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 12px; overflow-x: hidden; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  header b { font-size: 15px; letter-spacing: .02em; }
+  header a { color: var(--muted); font-size: 12px; text-decoration: none; }
+  .air { width: 100%; padding: 12px; font-size: 15px; font-weight: 700; letter-spacing: .08em; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); cursor: pointer; margin-bottom: 12px; }
+  .air.on { background: var(--red); border-color: var(--red); }
+  .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 360px) { .teams { grid-template-columns: 1fr; } }
+  .team { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
+  .team .row { display: flex; gap: 6px; align-items: center; }
+  .team input[type=text] { flex: 1; min-width: 0; text-transform: uppercase; font-weight: 700; }
+  .team input[type=color] { flex: none; width: 32px; height: 32px; padding: 2px; border-radius: 6px; border: 1px solid var(--line); background: #0f1114; }
+  .score { font-size: 48px; font-weight: 800; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .pts { display: grid; grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 5px; }
+  .pts button { padding: 8px 2px; }
+  input, select { background: #0f1114; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; }
+  button { padding: 9px 8px; border-radius: 6px; border: 1px solid var(--line); background: #222831; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+  button:hover { background: #2b323d; }
+  button.minus { color: #ffb4bd; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; display: grid; gap: 8px; }
+  .line { display: flex; gap: 6px; align-items: center; }
+  .line > * { flex: 1; min-width: 0; }
+  .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
+  .big { font-size: 30px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+  .go { background: var(--blue); border-color: var(--blue); }
+  .go.running { background: #1d6b3a; border-color: #2f8f53; }
+  .reset { color: #ffb4bd; }
+  .keys { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  kbd { background: #222831; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
+</style>
+</head>
+<body>
+<header><b>Scorebug</b><a href="https://neurixone.com" target="_blank" rel="noopener">by NeurixOne</a></header>
+<button class="air" id="air">SHOW ON AIR</button>
+
+<div class="teams">
+  <div class="team" data-team="home">
+    <div class="row"><input type="text" maxlength="12" data-field="name" aria-label="Home team name"><input type="color" data-field="color" aria-label="Home team color"></div>
+    <div class="score" data-field="score">0</div>
+    <div class="pts" data-pts></div>
+  </div>
+  <div class="team" data-team="away">
+    <div class="row"><input type="text" maxlength="12" data-field="name" aria-label="Away team name"><input type="color" data-field="color" aria-label="Away team color"></div>
+    <div class="score" data-field="score">0</div>
+    <div class="pts" data-pts></div>
+  </div>
+</div>
+
+<div class="box">
+  <div class="line"><span class="label">Sport</span><select id="sport"></select></div>
+  <div class="line"><button id="prev">Previous period</button><div class="big" id="period"></div><button id="next">Next period</button></div>
+</div>
+
+<div class="box" id="clockBox">
+  <div class="big" id="clock">0:00</div>
+  <div class="line"><button class="go" id="start">Start</button><button id="stop">Stop</button></div>
+  <div class="line"><input id="setTime" placeholder="m:ss" aria-label="Set clock time"><button id="set">Set clock</button></div>
+</div>
+
+<div class="box"><button class="reset" id="reset">Reset game</button></div>
+
+<div class="keys"><kbd>Space</kbd> start or stop clock · <kbd>Q</kbd>/<kbd>P</kbd> +1 home/away · <kbd>A</kbd>/<kbd>L</kbd> -1 home/away · <kbd>H</kbd> show or hide</div>
+
+<script type="module">
+  import { SPORTS, Channel, channelId, defaultState, clockNow, formatClock, parseClock, periodLabel } from "./state.mjs";
+
+  const channel = new Channel(channelId());
+  let state = channel.load() || defaultState();
+  const $ = (id) => document.getElementById(id);
+
+  for (const [key, s] of Object.entries(SPORTS)) $("sport").append(new Option(s.name, key));
+
+  function commit(next) {
+    state = next;
+    channel.save(state);
+    render();
+  }
+
+  function update(mutator) {
+    const next = structuredClone(state);
+    mutator(next);
+    commit(next);
+  }
+
+  function render() {
+    const sport = SPORTS[state.sport] || SPORTS.custom;
+    $("air").textContent = state.visible ? "ON AIR · HIDE" : "SHOW ON AIR";
+    $("air").classList.toggle("on", state.visible);
+    $("sport").value = state.sport;
+    $("period").textContent = periodLabel(state);
+    $("clockBox").style.display = sport.direction === "none" ? "none" : "";
+    $("start").textContent = state.clock.running ? "Running" : "Start";
+    $("start").classList.toggle("running", state.clock.running);
+    for (const side of ["home", "away"]) {
+      const card = document.querySelector(`[data-team=${side}]`);
+      const name = card.querySelector("[data-field=name]");
+      if (document.activeElement !== name) name.value = state[side].name;
+      card.querySelector("[data-field=color]").value = state[side].color;
+      card.querySelector("[data-field=score]").textContent = state[side].score;
+      const pts = card.querySelector("[data-pts]");
+      const wanted = [...sport.points.map((p) => `+${p}`), "-1"].join(",");
+      if (pts.dataset.set !== wanted) {
+        pts.dataset.set = wanted;
+        pts.innerHTML = "";
+        for (const p of [...sport.points, -1]) {
+          const b = document.createElement("button");
+          b.textContent = p > 0 ? `+${p}` : "-1";
+          if (p < 0) b.className = "minus";
+          b.onclick = () => update((s) => { s[side].score = Math.max(0, s[side].score + p); });
+          pts.append(b);
+        }
+      }
+    }
+  }
+
+  for (const side of ["home", "away"]) {
+    const card = document.querySelector(`[data-team=${side}]`);
+    card.querySelector("[data-field=name]").addEventListener("input", (e) => update((s) => { s[side].name = e.target.value.toUpperCase(); }));
+    card.querySelector("[data-field=color]").addEventListener("input", (e) => update((s) => { s[side].color = e.target.value; }));
+  }
+
+  $("air").onclick = () => update((s) => { s.visible = !s.visible; });
+  $("sport").onchange = (e) => {
+    const keep = { home: state.home, away: state.away, visible: state.visible };
+    commit({ ...defaultState(e.target.value), ...keep });
+  };
+  $("prev").onclick = () => update((s) => { s.periodIndex = Math.max(0, s.periodIndex - 1); });
+  $("next").onclick = () => update((s) => { s.periodIndex = Math.min((SPORTS[s.sport] || SPORTS.custom).periods.length - 1, s.periodIndex + 1); });
+  const startClock = () => update((s) => { if (!s.clock.running) { s.clock.running = true; s.clock.startedAt = Date.now(); } });
+  const stopClock = () => update((s) => { if (s.clock.running) { s.clock.seconds = clockNow(s.clock); s.clock.running = false; } });
+  $("start").onclick = startClock;
+  $("stop").onclick = stopClock;
+  $("set").onclick = () => {
+    const value = $("setTime").value.trim();
+    if (!/^\d{1,3}:[0-5]\d$/.test(value)) { $("setTime").focus(); return; }
+    update((s) => { s.clock.seconds = parseClock(value); s.clock.running = false; });
+    $("setTime").value = "";
+  };
+  $("reset").onclick = () => {
+    if (!confirm("Reset scores, period and clock?")) return;
+    const keep = { home: { ...state.home, score: 0 }, away: { ...state.away, score: 0 }, visible: state.visible };
+    commit({ ...defaultState(state.sport), ...keep });
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select")) return;
+    const k = e.key.toLowerCase();
+    if (k === " ") { e.preventDefault(); state.clock.running ? stopClock() : startClock(); }
+    if (k === "q") update((s) => { s.home.score += 1; });
+    if (k === "p") update((s) => { s.away.score += 1; });
+    if (k === "a") update((s) => { s.home.score = Math.max(0, s.home.score - 1); });
+    if (k === "l") update((s) => { s.away.score = Math.max(0, s.away.score - 1); });
+    if (k === "h") update((s) => { s.visible = !s.visible; });
+  });
+
+  channel.subscribe((next) => { state = next; render(); });
+  setInterval(() => { $("clock").textContent = formatClock(clockNow(state.clock)); }, 200);
+  render();
+  channel.save(state);
+</script>
+</body>
+</html>

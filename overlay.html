@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NeurixOne Scorebug overlay</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  nx-scorebug { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+<script type="module">
+  import ScoreBug from "./graphic/graphic.mjs";
+  import { Channel, channelId, defaultState, clockNow, formatClock, periodLabel } from "./state.mjs";
+
+  customElements.define("nx-scorebug", ScoreBug);
+  const bug = document.createElement("nx-scorebug");
+  document.body.append(bug);
+
+  const channel = new Channel(channelId());
+  let state = channel.load() || defaultState();
+  let shown = false;
+
+  function toData(s) {
+    return {
+      homeName: s.home.name, homeScore: s.home.score, homeColor: s.home.color,
+      awayName: s.away.name, awayScore: s.away.score, awayColor: s.away.color,
+      period: periodLabel(s),
+      clock: s.clock.direction === "none" ? "" : formatClock(clockNow(s.clock)),
+    };
+  }
+
+  async function apply(next, initial = false) {
+    state = next;
+    await bug.updateAction({ data: toData(state), skipAnimation: initial });
+    if (state.visible && !shown) { shown = true; await bug.playAction({ goto: 0, skipAnimation: initial }); }
+    if (!state.visible && shown) { shown = false; await bug.stopAction({ skipAnimation: initial }); }
+  }
+
+  await bug.load({ data: toData(state), renderType: "realtime" });
+  await apply(state, true);
+  channel.subscribe((next) => apply(next));
+
+  // Keep the clock moving on the overlay itself, so it stays smooth even if the panel is closed.
+  setInterval(() => {
+    if (state.clock.running) bug.updateAction({ data: { clock: formatClock(clockNow(state.clock)) }, skipAnimation: true });
+  }, 200);
+</script>
+</body>
+</html>

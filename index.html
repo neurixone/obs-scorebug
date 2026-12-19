@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free OBS Scorebug | NeurixOne</title>
+<meta name="description" content="A free, open-source score bug for OBS Studio. Basketball, football, soccer, hockey, baseball and more, controlled from an OBS dock.">
+<link rel="icon" href="docs/icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #e8ebf0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 56px 24px 72px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 12px; }
+  p { color: #b8c0cc; }
+  img.hero { width: 100%; border: 1px solid #262b33; margin: 28px 0; }
+  ol li { margin: 14px 0; color: #cdd3dc; }
+  .url { display: flex; gap: 8px; margin-top: 8px; }
+  .url input { flex: 1; min-width: 0; background: #0f1114; color: #e8ebf0; border: 1px solid #2a2f37; border-radius: 6px; padding: 9px 10px; font: 13px ui-monospace, Menlo, monospace; }
+  .url button { padding: 9px 14px; border-radius: 6px; border: 1px solid #0088fc; background: #0088fc; color: #fff; font-weight: 700; cursor: pointer; }
+  a { color: #6cc0ff; }
+  .muted { color: #8a93a1; font-size: 14px; }
+  .cta { margin-top: 48px; padding: 24px; background: #171a1f; border: 1px solid #262b33; border-radius: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Free OBS Scorebug</h1>
+  <p>A broadcast-style score bug for OBS Studio. Pick a sport, run the clock and update scores from a panel inside OBS. Free and open source.</p>
+  <img class="hero" src="docs/hero.png" alt="Score bug on a live stream">
+
+  <h2>Set it up in OBS</h2>
+  <ol>
+    <li><b>Add the score bug to your scene.</b> In OBS, add a <b>Browser</b> source, paste this address, and set the size to 1920 by 1080.
+      <div class="url"><input id="overlay" readonly><button data-copy="overlay">Copy</button></div></li>
+    <li><b>Add the control panel.</b> In OBS, open <b>Docks</b>, then <b>Custom Browser Docks</b>. Name it Scorebug and paste this address.
+      <div class="url"><input id="control" readonly><button data-copy="control">Copy</button></div></li>
+    <li><b>Go live.</b> Press <b>Show on air</b> in the Scorebug dock. Scores, period and clock update on stream as you click.</li>
+  </ol>
+  <p class="muted">Running two games? Add <code>?id=court2</code> to both addresses to get a second, independent score bug.</p>
+
+  <div class="cta">
+    <b>Need more than a score bug?</b>
+    <p>Neurix Live runs lower thirds, tickers, polls, scoreboards and more from your browser, with team accounts and graphics packs. <a href="https://neurixone.com">Visit neurixone.com</a></p>
+  </div>
+  <p class="muted">Open source on <a href="https://github.com/neurixone/obs-scorebug">GitHub</a>. MIT License. Made by NeurixOne.</p>
+</div>
+<script>
+  const base = location.href.replace(/[^/]*$/, "");
+  document.getElementById("overlay").value = base + "overlay.html";
+  document.getElementById("control").value = base + "control.html";
+  document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    const input = document.getElementById(b.dataset.copy);
+    input.select();
+    try { await navigator.clipboard.writeText(input.value); b.textContent = "Copied"; } catch { document.execCommand("copy"); }
+    setTimeout(() => (b.textContent = "Copy"), 1500);
+  });
+</script>
+</body>
+</html>
